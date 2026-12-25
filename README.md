@@ -17,8 +17,10 @@ outputs/                      tables and figures of the study
 
 ## Installation
 
-Requires Python 3.10 or newer. `networkx` is pinned to 3.4.2 because Louvain
-results depend on the version.
+Requires Python 3.10 or newer. Louvain results depend on the `networkx`
+version: the tables under `outputs/` were produced with networkx 3.4.2, and the
+package accepts any 3.4.x release. Install the framework before this package;
+`group_analysis` is not on PyPI, so pip cannot resolve it on its own.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -58,11 +60,27 @@ Input: a DataFrame with integer columns `src`, `dst`, `ts` (seconds).
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `approach` | `"overlap"` | `cumulative`, `interval` or `overlap` snapshot windows |
-| `cutoff_days`, `snapshot_days`, `overlap_fraction` | 526, 50, 0.5 | window geometry; window ends are anchored at the cutoff |
+| `cutoff_days`, `snapshot_days`, `overlap_fraction` | data extent, 50, 0.5 | window geometry; window ends are anchored at the cutoff, which defaults to the day after the last edge (526 for the study, whose edges are cut at day 526 by `load_edges`) |
 | `windows` | derived | explicit `SnapshotWindow` list instead of the geometry |
 | `detector` | Louvain | `graph -> list[frozenset]`; `seed`, `resolution`, `min_community_size` configure the default |
-| `stability_threshold` | 0.4 | a relation is accepted if prospective or retrospective stability reaches it |
+| `stability_threshold` | 0.4 | a relation is accepted if prospective or retrospective stability reaches it; identity is inherited only along a relation that reaches it in the direction of the decision (see below) |
 | `jaccard_threshold` | 0.0 | pre-filter on candidate relations |
+
+`edges` must be a non-empty DataFrame with integer columns `src`, `dst`, `ts`;
+anything else raises `ValueError` before any work is done. Edges after the
+cutoff and before the first window start are not part of any snapshot.
+
+Acceptance and inheritance use the threshold differently. A relation between
+two communities of consecutive snapshots is accepted, and so counts for the
+split and merge events, when either stability measure reaches the threshold.
+Identity is carried only along relations that reach it in the direction of the
+decision: in a split the parent's identity goes to the child with the highest
+prospective stability among the children retaining at least the threshold of
+the parent, and in a merge the merged community inherits from the parent with
+the highest retrospective stability among the parents that account for at
+least the threshold of it. A branch accepted on the other measure alone is
+part of the event but cannot inherit; if no branch is eligible, every child
+starts a new identity.
 
 The returned `LabelingResult` holds `snapshots`, `assigned_ids`,
 `transitions`, `groups`, `events` and `final_groups`.
@@ -97,6 +115,8 @@ python analysis/config_sensitivity.py                # -> outputs/sensitivity_an
 python analysis/sensitivity_plots.py
 python analysis/fixed_window_sensitivity.py
 python analysis/one_to_one_matching.py
+python analysis/plot_sensitivity_heatmap.py          # -> outputs/sensitivity_analysis/figures/sensitivity_S_theta.png
+python analysis/plot_group_history.py --approach overlap --group c04   # -> outputs/stage_analysis/figures/
 python analysis/algorithm_comparison.py              # -> outputs/algorithm_comparison/
 ```
 

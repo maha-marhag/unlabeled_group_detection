@@ -10,8 +10,11 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "pandas>=2.0",
-    "networkx==3.4.2",
-    # The Dynamic Groups Framework is not on PyPI: install it from v020.zip first (see README).
+    # Louvain results depend on the networkx version; the study outputs were produced
+    # with 3.4.2 (pinned in requirements of the project checkout, see README).
+    "networkx>=3.4,<3.5",
+    # The Dynamic Groups Framework is not on PyPI, so pip cannot resolve this requirement
+    # from an index: install it from v020.zip first (see README).
     "group_analysis>=0.2.0",
 ]
 

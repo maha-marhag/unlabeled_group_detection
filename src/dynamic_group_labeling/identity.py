@@ -47,6 +47,29 @@ def persistent_id(approach: str, sequence: int) -> str:
     return f"c{sequence:02d}"
 
 
+DEAD_PREFIX = "dead-"
+
+
+def is_final_label(label: str) -> bool:
+    """True for the label of a group alive in the last snapshot (``c01``, ...), False for ``dead-...``."""
+    return not label.startswith(DEAD_PREFIX)
+
+
+def check_snapshot_indices(all_snapshots: list[list[CommunityRecord]]) -> None:
+    """Require ``snapshot_index`` of every record to equal the position of its snapshot.
+
+    The identity and event tables address snapshots by this index, so the windows must
+    be numbered 0, 1, 2, ... in order.
+    """
+    for position, snapshot in enumerate(all_snapshots):
+        for community in snapshot:
+            if community.snapshot_index != position:
+                raise ValueError(
+                    f"Community {community.local_id} of snapshot {position} carries snapshot_index "
+                    f"{community.snapshot_index}; windows must be indexed 0, 1, 2, ... in order."
+                )
+
+
 def identity_relations(
     previous: list[CommunityRecord],
     current: list[CommunityRecord],
@@ -258,6 +281,17 @@ def assign_ids(
       stability and backward nominations by retrospective stability.
       ``jaccard_threshold`` only pre-filters candidate relations.
 
+      Acceptance and inheritance use the threshold differently. A relation is
+      accepted, and so counts as a parent or child relation for splits and merges,
+      when either measure reaches the threshold. Identity is carried only along
+      relations that reach the threshold in the direction of the decision: a split
+      parent nominates the child with the highest prospective stability among the
+      children whose prospective stability reaches the threshold, and a merged child
+      nominates the parent with the highest retrospective stability among the
+      parents whose retrospective stability reaches the threshold. A branch that is
+      accepted on the other measure alone cannot inherit the identity; if no branch
+      is eligible, every child starts a new identity.
+
     Only accepted relations count as parents or children of a community, exactly as
     in ``stage_events.classify_events``: a continuation, split or merge of the event
     table is the same continuation, split or merge for the identity decision. A
@@ -290,6 +324,7 @@ def assign_ids(
 
     if not all_snapshots:
         return assigned_ids, transitions
+    check_snapshot_indices(all_snapshots)
 
     for snapshot in all_snapshots:
         for community in snapshot:
@@ -350,19 +385,20 @@ def assign_ids(
 
             parent_relations = by_current.get(curr.local_id, [])
             if len(parent_relations) == 1:
+                # The single parent relation is accepted (by_current holds accepted
+                # relations only).
                 candidate = parent_relations[0]
-                if accepts(candidate):
-                    prospective_choice = prospective_nominees[candidate.previous.local_id]
-                    parent_has_split = len(by_previous.get(candidate.previous.local_id, [])) > 1
-                    if (
-                        not parent_has_split
-                        or (
-                            prospective_choice is not None
-                            and prospective_choice.current.local_id == curr.local_id
-                        )
-                    ):
-                        inherited_from = candidate.previous
-                        winning_relation = candidate
+                prospective_choice = prospective_nominees[candidate.previous.local_id]
+                parent_has_split = len(by_previous.get(candidate.previous.local_id, [])) > 1
+                if (
+                    not parent_has_split
+                    or (
+                        prospective_choice is not None
+                        and prospective_choice.current.local_id == curr.local_id
+                    )
+                ):
+                    inherited_from = candidate.previous
+                    winning_relation = candidate
             elif len(parent_relations) > 1:
                 retrospective_choice = retrospective_nominees[curr.local_id]
                 if retrospective_choice is not None:
@@ -457,7 +493,7 @@ def build_identity_groups(
             assigned_ids[(member.snapshot_index, member.local_id)]
             for member in ordered
         ]
-        group_id = final_label_by_root.get(root, f"dead-{root}")
+        group_id = final_label_by_root.get(root, f"{DEAD_PREFIX}{root}")
         status = "alive" if root in final_label_by_root else "dead"
         group = {
             "identity_group": group_id,

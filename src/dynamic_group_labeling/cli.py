@@ -41,8 +41,14 @@ def find_project_root(start: Path | None = None) -> Path:
 
 
 def default_paths() -> dict[str, Path]:
+    """Default data and output paths.
+
+    In the project checkout the outputs live in ``code/outputs`` next to ``dataset/``.
+    Elsewhere (the package imported into another project, no ``dataset/`` found) the
+    defaults are ``dataset/...`` and ``outputs/`` under the working directory.
+    """
     root = find_project_root()
-    outputs = root / "code" / "outputs"
+    outputs = root / "code" / "outputs" if (root / "code").is_dir() else root / "outputs"
     return {
         "data": root / DATASET,
         "graph_matching": outputs / "graph_matching",

@@ -3,8 +3,8 @@
 
 For every approach (cumulative, interval, overlap) the snapshot windows have a fixed
 width of WINDOW_DAYS days and end every WINDOW_DAYS / k days, anchored at the cutoff
-(``dynamic_group_labeling.snapshots.make_fixed_windows``): k = 2 (20 snapshots) for cumulative and
-overlap, k = 1 (10 snapshots) for interval, whose stride equals its width. The snapshot
+(``dynamic_group_labeling.snapshots.make_fixed_windows``) with the snapshot counts of the main
+analysis: k = 1 (10 snapshots) for cumulative and interval, k = 2 (20 snapshots) for overlap. The snapshot
 graphs are partitioned by Louvain (the pipeline's algorithm) and by greedy modularity
 maximisation (Clauset-Newman-Moore). At every snapshot the two community sets are
 compared in a cross table of Jaccard indices (Louvain rows, greedy columns) and
@@ -40,8 +40,8 @@ from dynamic_group_labeling.communities import detect_communities, greedy_commun
 from dynamic_group_labeling.snapshots import SECONDS_PER_DAY, build_graph, edges_for_window, load_edges, make_fixed_windows
 
 APPROACHES = ["cumulative", "interval", "overlap"]
-# Stride divisor k per approach (interval windows do not overlap, so only k = 1).
-STRIDE_DIVISORS = {"cumulative": 2, "interval": 1, "overlap": 2}
+# Stride divisor k per approach, as in the main analysis (interval windows do not overlap, so k = 1).
+STRIDE_DIVISORS = {"cumulative": 1, "interval": 1, "overlap": 2}
 # Same settings as the Louvain runs of the sensitivity analysis.
 CUTOFF_DAYS = 526
 WINDOW_DAYS = 50

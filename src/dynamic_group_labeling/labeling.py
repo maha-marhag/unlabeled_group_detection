@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -11,9 +12,11 @@ import pandas as pd
 from .communities import CommunityRecord, Detector, detect_communities, detect_snapshot_communities, match_snapshots
 from .events import classify_events, final_community_event_rows
 from .identity import assign_ids, build_identity_groups
-from .pipeline import write_event_outputs, write_identity_outputs, write_snapshot_outputs
+from .pipeline import APPROACHES, write_event_outputs, write_identity_outputs, write_snapshot_outputs
 from .segmentation import build_system, event_boundaries_by_group
-from .snapshots import SnapshotWindow, make_windows
+from .snapshots import SECONDS_PER_DAY, SnapshotWindow, make_windows
+
+EDGE_COLUMNS = ("src", "dst", "ts")
 
 
 @dataclass
@@ -71,7 +74,7 @@ class LabelingResult:
         for snapshot in self.snapshots:
             for community in snapshot:
                 group = self.group_of(community)
-                if not include_dead and not group.startswith("c"):
+                if not include_dead and self.groups[group]["status"] != "alive":
                     continue
                 rows.extend((member, group, community.snapshot_index) for member in sorted(community.nodes))
         return rows
@@ -81,7 +84,12 @@ class LabelingResult:
         return event_boundaries_by_group(self.events, self.observation_to_group)
 
     def to_system(self, include_dead: bool = False, perform_checks: bool = True):
-        """A framework ``System`` of the labeled groups with its group profiles prepared."""
+        """A framework ``System`` of the labeled groups with its group profiles prepared.
+
+        Raises ``ValueError`` when the labeling produced no final group. With
+        ``include_dead`` the dead groups are included; their presence dates can have gaps,
+        which the framework's sanity checks do not handle, so pass ``perform_checks=False``.
+        """
         return build_system(self.memberships(include_dead), perform_checks=perform_checks)
 
     # ---- files
@@ -102,11 +110,32 @@ class LabelingResult:
                             self.observation_to_group, self.events)
 
 
+def validate_edges(edges: pd.DataFrame) -> None:
+    """Require a non-empty edge list with integer columns ``src``, ``dst`` and ``ts``."""
+    if not isinstance(edges, pd.DataFrame):
+        raise TypeError("edges must be a pandas DataFrame with columns src, dst and ts.")
+    missing = [column for column in EDGE_COLUMNS if column not in edges.columns]
+    if missing:
+        raise ValueError(f"edges lacks the column(s) {', '.join(missing)}; expected src, dst, ts.")
+    for column in EDGE_COLUMNS:
+        if not pd.api.types.is_integer_dtype(edges[column]):
+            raise ValueError(f"edges[{column!r}] must be an integer column (node ids and timestamps in seconds).")
+    if edges.empty:
+        raise ValueError("edges is empty.")
+    if (edges["ts"] < 0).any():
+        raise ValueError("edges['ts'] must be non-negative seconds from the start of the observation.")
+
+
+def data_extent_days(edges: pd.DataFrame) -> int:
+    """The smallest whole number of days that covers every timestamp (as a window end)."""
+    return int(math.ceil((int(edges["ts"].max()) + 1) / SECONDS_PER_DAY))
+
+
 def label_dynamic_groups(
     edges: pd.DataFrame,
     approach: str = "overlap",
     *,
-    cutoff_days: int = 526,
+    cutoff_days: int | None = None,
     snapshot_days: int = 50,
     overlap_fraction: float = 0.5,
     windows: list[SnapshotWindow] | None = None,
@@ -123,13 +152,31 @@ def label_dynamic_groups(
     ``edges`` is a temporal edge list with integer columns ``src``, ``dst`` and ``ts``
     (seconds), for example from :func:`~dynamic_group_labeling.snapshots.load_edges`.
     ``approach`` is ``"cumulative"``, ``"interval"`` or ``"overlap"``; the windows are
-    ``snapshot_days`` wide and anchored at ``cutoff_days`` unless ``windows`` is given.
-    ``detector`` maps a snapshot graph to its communities; the default is Louvain with
-    ``seed``, ``resolution`` and ``min_community_size``. Identity and events use the
-    stability threshold (either direction) after the Jaccard pre-filter.
+    ``snapshot_days`` wide and their ends are anchored at ``cutoff_days`` unless
+    ``windows`` is given. ``cutoff_days`` defaults to the extent of ``edges`` (the day
+    that ends after the last timestamp); edges after the cutoff and edges before the
+    first window start (the first ``cutoff mod stride`` days of interval and overlap
+    windows) are not part of any snapshot. ``detector`` maps a snapshot graph to its
+    communities; the default is Louvain with ``seed``, ``resolution`` and
+    ``min_community_size``. A relation between communities of consecutive snapshots is
+    accepted when its prospective or retrospective stability reaches
+    ``stability_threshold`` (after the Jaccard pre-filter); identity is inherited along
+    the relation with the highest stability in the direction of the decision among
+    those reaching the threshold in that direction, see :func:`~.identity.assign_ids`.
     """
+    validate_edges(edges)
+    if approach not in APPROACHES:
+        raise ValueError(f"Unknown approach {approach!r}; expected one of {', '.join(APPROACHES)}.")
+    if cutoff_days is None:
+        cutoff_days = data_extent_days(edges)
     if windows is None:
         windows = make_windows(approach, cutoff_days, snapshot_days, overlap_fraction)
+    if not windows:
+        raise ValueError(
+            f"No snapshot window fits: cutoff_days={cutoff_days} is shorter than snapshot_days={snapshot_days}."
+        )
+    if [window.index for window in windows] != list(range(len(windows))):
+        raise ValueError("windows must be indexed 0, 1, 2, ... in order.")
     if detector is None:
         detector = partial(detect_communities, seed=seed, resolution=resolution, min_size=min_community_size)
     snapshots, stats_rows = detect_snapshot_communities(edges, approach, windows, detector)

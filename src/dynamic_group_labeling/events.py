@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from .communities import CommunityRecord
-from .identity import APPROACH_PREFIXES, IdentityRelation, identity_relations
+from .identity import APPROACH_PREFIXES, IdentityRelation, check_snapshot_indices, identity_relations
 
 
 def accepted_relations(
@@ -51,12 +51,17 @@ def classify_events(
     stability_threshold: float = 0.4,
     include_initial_births: bool = True,
 ) -> list[dict]:
-    """Classify lifecycle events over every consecutive snapshot pair."""
+    """Classify lifecycle events over every consecutive snapshot pair.
+
+    ``from_snapshot`` and ``to_snapshot`` of an event are snapshot indices, so the
+    snapshots must be indexed 0, 1, 2, ... in order (see ``check_snapshot_indices``).
+    """
     events = []
     event_sequence = 1
 
     if not all_snapshots:
         return events
+    check_snapshot_indices(all_snapshots)
 
     if include_initial_births:
         for community in all_snapshots[0]:

@@ -32,7 +32,10 @@ def build_system(memberships, perform_checks: bool = True):
     """Create a framework ``System`` from ``(u, g, t)`` tuples and prepare its group profiles."""
     from group_analysis import System
 
-    system = System(list(memberships), perform_checks=perform_checks)
+    memberships = list(memberships)
+    if not memberships:
+        raise ValueError("No (u, g, t) memberships: the labeling produced no final groups.")
+    system = System(memberships, perform_checks=perform_checks)
     system.init_group_analysis()
     return system
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .communities import CommunityRecord
+from .identity import is_final_label
 
 
 def write_csv(path: Path, rows: Iterable[dict], fieldnames: list[str]) -> None:
@@ -60,7 +61,7 @@ def load_identified_communities(stage_dir: Path, approach: str) -> list[dict]:
     rows = []
     for row in read_csv(stage_dir / approach / "identified_communities.csv"):
         group = row["identity_group"]
-        if not group.startswith("c"):
+        if not is_final_label(group):
             continue
         rows.append(
             {
