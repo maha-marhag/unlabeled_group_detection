@@ -20,7 +20,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from graph_matching import find_project_root
+from dynamic_group_labeling.cli import find_project_root
 
 
 APPROACHES = ["cumulative", "interval", "overlap"]

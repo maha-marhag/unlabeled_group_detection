@@ -44,8 +44,10 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
 
-from graph_matching import SECONDS_PER_DAY, find_project_root
-from identity_events import assign_ids, build_identity_groups, load_snapshots
+from dynamic_group_labeling.cli import find_project_root
+from dynamic_group_labeling.identity import assign_ids, build_identity_groups
+from dynamic_group_labeling.io import load_snapshots
+from dynamic_group_labeling.snapshots import SECONDS_PER_DAY
 
 APPROACHES = ["cumulative", "interval", "overlap"]
 COUNT_COLORS = {10: "#2a78d6", 20: "#eb6834", 29: "#1baf7a", 39: "#eda100", 48: "#4a3aa7"}

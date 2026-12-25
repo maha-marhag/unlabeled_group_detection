@@ -30,12 +30,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 
-from graph_matching import find_project_root
-from stage_identification_analysis import (
-    build_system_data,
-    load_identified_communities,
-    load_professor_package,
-)
+from group_analysis import System
+
+from dynamic_group_labeling.cli import find_project_root
+from dynamic_group_labeling.io import load_identified_communities
+from dynamic_group_labeling.segmentation import build_system_data
 
 
 METHOD_FILES = {
@@ -208,7 +207,6 @@ def run(
     approaches: list[str] | None = None,
 ) -> None:
     project_root = find_project_root()
-    _, System = load_professor_package(project_root)
     if stage_identification_dir is None:
         stage_identification_dir = (
             project_root / "code" / "outputs" / "stage_identification"

@@ -1,16 +1,10 @@
 from __future__ import annotations
 
-import sys
 from collections import Counter
-from pathlib import Path
 
-MODULE_DIR = Path(__file__).resolve().parent
-if str(MODULE_DIR) not in sys.path:
-    sys.path.insert(0, str(MODULE_DIR))
-
-from graph_matching import CommunityRecord
-from identity_events import assign_ids
-from stage_events import classify_events
+from dynamic_group_labeling.communities import CommunityRecord
+from dynamic_group_labeling.events import classify_events
+from dynamic_group_labeling.identity import assign_ids
 
 
 def community(snapshot: int, local_id: int, nodes: set[int]) -> CommunityRecord:

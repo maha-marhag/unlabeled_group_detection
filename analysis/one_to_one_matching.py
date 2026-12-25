@@ -44,7 +44,7 @@ import pandas as pd
 from scipy.optimize import linear_sum_assignment
 
 from fixed_window_sensitivity import MIN_COMMON_POINTS
-from graph_matching import find_project_root
+from dynamic_group_labeling.cli import find_project_root
 from sensitivity_plots import GROUPS_LINE, crosstab, dynamic_groups, theta_star, time_pairs
 
 IDENTICAL = 0.99

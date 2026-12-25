@@ -35,14 +35,11 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from graph_matching import find_project_root, write_csv
-from stage_identification_analysis import (
-    EVENT_PATTERN,
-    build_system_data,
-    load_final_communities,
-    load_identified_communities,
-    load_professor_package,
-)
+from group_analysis import System
+
+from dynamic_group_labeling.cli import find_project_root
+from dynamic_group_labeling.io import load_final_communities, load_identified_communities, write_csv
+from dynamic_group_labeling.segmentation import EVENT_PATTERN, build_system_data
 from visualize_stage_identification import (
     APPROACHES,
     apply_week_axis,
@@ -354,8 +351,6 @@ def approach_totals(summaries: list[dict]) -> dict:
 
 
 def run(stage_dir: Path, ident_dir: Path, fig_dir: Path, approaches: list[str]) -> None:
-    project_root = find_project_root()
-    _, System = load_professor_package(project_root)
     fig_dir.mkdir(parents=True, exist_ok=True)
     all_summaries, all_details = [], []
     for approach in approaches:

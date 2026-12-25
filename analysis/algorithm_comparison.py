@@ -3,7 +3,7 @@
 
 For every approach (cumulative, interval, overlap) the snapshot windows have a fixed
 width of WINDOW_DAYS days and end every WINDOW_DAYS / k days, anchored at the cutoff
-(``graph_matching.make_fixed_windows``): k = 2 (20 snapshots) for cumulative and
+(``dynamic_group_labeling.snapshots.make_fixed_windows``): k = 2 (20 snapshots) for cumulative and
 overlap, k = 1 (10 snapshots) for interval, whose stride equals its width. The snapshot
 graphs are partitioned by Louvain (the pipeline's algorithm) and by greedy modularity
 maximisation (Clauset-Newman-Moore). At every snapshot the two community sets are
@@ -33,11 +33,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from networkx.algorithms.community import greedy_modularity_communities
 from scipy.optimize import linear_sum_assignment
 
-import graph_matching
-from graph_matching import SECONDS_PER_DAY, build_graph, detect_communities, edges_for_window, find_project_root
+from dynamic_group_labeling.cli import find_project_root
+from dynamic_group_labeling.communities import detect_communities, greedy_communities
+from dynamic_group_labeling.snapshots import SECONDS_PER_DAY, build_graph, edges_for_window, load_edges, make_fixed_windows
 
 APPROACHES = ["cumulative", "interval", "overlap"]
 # Stride divisor k per approach (interval windows do not overlap, so only k = 1).
@@ -52,17 +52,8 @@ EXAMPLE_ROWS = 5
 EXAMPLE_EXTRA_COLUMNS = 3
 
 
-def greedy_communities(graph, resolution: float, min_size: int) -> list[frozenset[int]]:
-    """Greedy modularity communities, filtered and ordered like ``detect_communities``."""
-    if graph.number_of_nodes() == 0:
-        return []
-    communities = greedy_modularity_communities(graph, weight="weight", resolution=resolution)
-    cleaned = [frozenset(int(node) for node in community) for community in communities if len(community) >= min_size]
-    return sorted(cleaned, key=lambda community: (-len(community), min(community)))
-
-
 def windows_for(approach: str):
-    return graph_matching.make_fixed_windows(approach, CUTOFF_DAYS, WINDOW_DAYS, STRIDE_DIVISORS[approach])
+    return make_fixed_windows(approach, CUTOFF_DAYS, WINDOW_DAYS, STRIDE_DIVISORS[approach])
 
 
 def jaccard_table(left: list[frozenset[int]], right: list[frozenset[int]]) -> np.ndarray:
@@ -184,7 +175,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     (args.output / "figures").mkdir(parents=True, exist_ok=True)
-    edges = graph_matching.load_edges(args.data, cutoff_days=CUTOFF_DAYS)
+    edges = load_edges(args.data, cutoff_days=CUTOFF_DAYS)
     snapshots, matched, tables = compare(edges)
     snapshots.to_csv(args.output / "snapshot_summary.csv", index=False)
     matched.to_csv(args.output / "matched_pairs.csv", index=False)

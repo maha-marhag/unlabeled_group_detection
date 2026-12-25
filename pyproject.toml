@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynamic-group-labeling"
+version = "0.1.0"
+description = "Labeling of unlabeled dynamic groups in temporal interaction networks, on top of the Dynamic Groups Framework (group_analysis)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0",
+    "networkx==3.4.2",
+    # The Dynamic Groups Framework is not on PyPI: install it from v020.zip first (see README).
+    "group_analysis>=0.2.0",
+]
+
+[project.optional-dependencies]
+analysis = ["matplotlib>=3.7", "scipy>=1.10", "numpy", "ipykernel>=6.0"]
+test = ["pytest>=7.0"]
+
+[project.scripts]
+dgl-graph-matching = "dynamic_group_labeling.cli:graph_matching_main"
+dgl-identity-events = "dynamic_group_labeling.cli:identity_events_main"
+dgl-stage-events = "dynamic_group_labeling.cli:stage_events_main"
+dgl-stage-identification = "dynamic_group_labeling.cli:stage_identification_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

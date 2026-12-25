@@ -3,7 +3,7 @@
 
 For every approach (cumulative, interval, overlap) the snapshot windows have a fixed
 width of WINDOW_DAYS days and end every WINDOW_DAYS / k days, anchored at the cutoff
-(``graph_matching.make_fixed_windows``); the stride divisor k sets the number of
+(``dynamic_group_labeling.snapshots.make_fixed_windows``); the stride divisor k sets the number of
 snapshots (k = 1..5 gives 10, 20, 29, 39, 48 snapshots). Interval windows do not
 overlap, so interval only has k = 1. For every approach and k, the Louvain pipeline
 is run once and cached. The identity matching is then repeated over a grid of
@@ -27,9 +27,11 @@ from pathlib import Path
 
 import pandas as pd
 
-import graph_matching
-from graph_matching import find_project_root
-from identity_events import assign_ids, build_identity_groups, load_snapshots
+from dynamic_group_labeling.cli import find_project_root
+from dynamic_group_labeling.identity import assign_ids, build_identity_groups
+from dynamic_group_labeling.io import load_snapshots
+from dynamic_group_labeling.pipeline import run_graph_matching
+from dynamic_group_labeling.snapshots import load_edges, make_fixed_windows
 
 APPROACHES = ["cumulative", "interval", "overlap"]
 WINDOW_DAYS = 50
@@ -41,12 +43,12 @@ CRITERION = "jaccard"
 
 def ensure_run(edges, approach: str, k: int, runs: Path, force: bool) -> Path:
     """Run the Louvain pipeline for one approach and stride divisor, unless cached."""
-    windows = graph_matching.make_fixed_windows(approach, CUTOFF_DAYS, WINDOW_DAYS, k)
+    windows = make_fixed_windows(approach, CUTOFF_DAYS, WINDOW_DAYS, k)
     run_dir = runs / approach / f"n{len(windows)}" / "graph_matching"
     communities = run_dir / approach / "communities.csv"
     if communities.exists() and not force:
         return communities
-    graph_matching.run_approach(
+    run_graph_matching(
         edges=edges,
         approach=approach,
         output_dir=run_dir,
@@ -76,7 +78,7 @@ def evaluate(snapshots, approach: str, threshold: float) -> dict:
 
 
 def build_grid(data_path: Path, output: Path, approaches, force: bool) -> pd.DataFrame:
-    edges = graph_matching.load_edges(data_path, cutoff_days=CUTOFF_DAYS)
+    edges = load_edges(data_path, cutoff_days=CUTOFF_DAYS)
     rows = []
     for approach in approaches:
         for k in STRIDE_DIVISORS[approach]:

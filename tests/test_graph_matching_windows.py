@@ -1,14 +1,6 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-MODULE_DIR = Path(__file__).resolve().parent
-if str(MODULE_DIR) not in sys.path:
-    sys.path.insert(0, str(MODULE_DIR))
-
-from graph_matching import make_fixed_windows, make_windows
-from visualize_stage_identification import week_label
+from dynamic_group_labeling.snapshots import make_fixed_windows, make_windows
 
 
 def test_windows_are_full_width_and_anchored_at_the_cutoff() -> None:
@@ -34,6 +26,3 @@ def test_windows_match_the_sensitivity_analysis_windows() -> None:
     assert make_windows("interval", 526, 50, .5) == make_fixed_windows("interval", 526, 50, 1)
     assert make_windows("cumulative", 526, 50, .5) == make_fixed_windows("cumulative", 526, 50, 1)
 
-
-def test_week_label_supports_fractional_snapshot_days() -> None:
-    assert week_label("days_10.31_30.94") == "w1.5-4.4"

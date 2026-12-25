@@ -28,7 +28,7 @@ import pandas as pd
 from scipy.optimize import linear_sum_assignment
 
 from config_sensitivity import STRIDE_DIVISORS
-from graph_matching import find_project_root
+from dynamic_group_labeling.cli import find_project_root
 from sensitivity_plots import crosstab, dynamic_groups, time_pairs
 
 APPROACHES = ["cumulative", "overlap"]
