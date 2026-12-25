@@ -12,8 +12,6 @@ matched one-to-one by linear sum assignment.
 
 Outputs (``outputs/algorithm_comparison``):
 
-- ``crosstabs/{approach}_t{index}.csv``: cross table per snapshot, matched pairs on
-  the diagonal (best first), cells with Jaccard 0 left empty.
 - ``matched_pairs.csv``: every matched pair of communities with its Jaccard.
 - ``snapshot_summary.csv``: one row per approach and snapshot.
 - ``approach_summary.csv``: one row per approach.
@@ -71,8 +69,7 @@ def jaccard_table(left: list[frozenset[int]], right: list[frozenset[int]]) -> np
     return np.array([[len(a & b) / len(a | b) for b in right] for a in left])
 
 
-def compare(edges: pd.DataFrame, out: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    (out / "crosstabs").mkdir(parents=True, exist_ok=True)
+def compare(edges: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     snapshot_rows, matched_rows, tables = [], [], {}
     for approach in APPROACHES:
         for window in windows_for(approach):
@@ -107,7 +104,6 @@ def compare(edges: pd.DataFrame, out: Path) -> tuple[pd.DataFrame, pd.DataFrame,
                 index=[f"C{n + 1} ({len(louvain[k])})" for n, k in enumerate(row_order)],
                 columns=[f"C'{n + 1} ({len(greedy[l])})" for n, l in enumerate(col_order)])
             frame.index.name = "louvain \\ greedy"
-            frame.to_csv(out / "crosstabs" / f"{approach}_t{window.index:02d}.csv")
             tables[approach, window.index] = frame
         print(f"{approach} done", flush=True)
     return pd.DataFrame(snapshot_rows), pd.DataFrame(matched_rows), tables
@@ -189,7 +185,7 @@ def main() -> None:
     args = parse_args()
     (args.output / "figures").mkdir(parents=True, exist_ok=True)
     edges = graph_matching.load_edges(args.data, cutoff_days=CUTOFF_DAYS)
-    snapshots, matched, tables = compare(edges, args.output)
+    snapshots, matched, tables = compare(edges)
     snapshots.to_csv(args.output / "snapshot_summary.csv", index=False)
     matched.to_csv(args.output / "matched_pairs.csv", index=False)
     summary = summarise(snapshots, matched)

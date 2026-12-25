@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Sensitivity figures on the Jaccard threshold and the number of snapshots.
+"""Sensitivity of the dynamic groups to the Jaccard threshold and the number of snapshots.
 
 Reads ``outputs/sensitivity_analysis/number_of_groups.csv`` written by
-``config_sensitivity.py`` and draws the figures below.
+``config_sensitivity.py`` and writes the figure and tables below.
 
 ``groups_vs_jaccard_by_snapshots.png``:
     one subplot per approach; x = Jaccard threshold, y = number of groups,
@@ -10,15 +10,14 @@ Reads ``outputs/sensitivity_analysis/number_of_groups.csv`` written by
     10, 20, 29, 39, 48 snapshots; interval only 10). A horizontal dashed line marks a
     number of groups, so the intersections with the five lines can be read off.
 
-``lifespan_classes_at_theta_star.png``, ``groups_at_theta_star.csv``:
+``groups_at_theta_star.csv``:
     for every snapshot count whose line reaches the dashed value, the Jaccard
     threshold theta* of the intersection is interpolated and the identity
     matching is re-run at exactly theta* on the cached Louvain communities.
-    Per snapshot count, two bars: groups observed in a single snapshot and
-    groups living at least LONG_LIVED_DAYS days (between first and last window end).
+    Per snapshot count: number of groups, groups observed in a single snapshot
+    and groups living at least LONG_LIVED_DAYS days (between first and last window end).
 
-``crosstabs/{approach}_S{i}_vs_S{j}.csv``, ``group_matching_summary.csv``,
-``group_matching_pairs.csv``:
+``group_matching_summary.csv``, ``group_matching_pairs.csv``:
     for every pair of snapshot counts S_i < S_j reaching the dashed value, the
     dynamic groups at theta* are compared over their common time points (the window
     ends shared by both runs; with fixed-width windows anchored at the cutoff they
@@ -26,13 +25,6 @@ Reads ``outputs/sensitivity_analysis/number_of_groups.csv`` written by
     The cross table holds the mean Jaccard of the member sets of every pair of
     groups over the common time points at which they overlap (cells equal to 0 are
     left empty), and the groups are matched one-to-one by linear sum assignment.
-
-``crosstab_example_S20_vs_S39.png``:
-    one small excerpt of the cross table per approach with both snapshot counts, with the Jaccard value
-    written in each cell (empty where 0). Rows: EXAMPLE_ROWS consecutive groups of
-    S_i around the median matched rank. Columns: their matched groups of S_j
-    (diagonal) followed by up to EXAMPLE_EXTRA_COLUMNS other partners with the
-    largest Jaccard sum over these rows.
 """
 
 from __future__ import annotations
@@ -62,8 +54,6 @@ COUNT_MARKERS = {10: "o", 20: "s", 29: "^", 39: "D", 48: "v"}
 # value that intercepts the most snapshot-count lines.
 GROUPS_LINE = {"cumulative": 70, "interval": 110, "overlap": 110}
 LONG_LIVED_DAYS = 100
-EXAMPLE_ROWS = 5
-EXAMPLE_EXTRA_COLUMNS = 3
 
 
 def plot_groups_vs_jaccard(grid: pd.DataFrame, out: Path, groups_line: dict[str, int] | None) -> None:
@@ -138,8 +128,8 @@ def groups_at_threshold(communities: Path, approach: str, threshold: float) -> p
                          for group, chronicle in chronicles.items()])
 
 
-def plot_lifespan_classes(grid: pd.DataFrame, runs: Path, out: Path, table_out: Path,
-                          groups_line: dict[str, int] | None) -> pd.DataFrame:
+def groups_at_theta_star_table(grid: pd.DataFrame, runs: Path, table_out: Path,
+                               groups_line: dict[str, int] | None) -> pd.DataFrame:
     grid = grid[grid["criterion"] == "jaccard"]
     table = []
     for approach in APPROACHES:
@@ -160,30 +150,6 @@ def plot_lifespan_classes(grid: pd.DataFrame, runs: Path, out: Path, table_out: 
                           "long_lived_groups": int((groups["lifespan_days"] >= LONG_LIVED_DAYS).sum())})
     table = pd.DataFrame(table)
     table.to_csv(table_out, index=False)
-
-    fig, axes = plt.subplots(1, len(APPROACHES), figsize=(5.2 * len(APPROACHES), 4.4), sharey=True)
-    width = 0.38
-    for ax, approach in zip(axes, APPROACHES):
-        sub = table[table["approach"] == approach]
-        x = np.arange(len(sub))
-        for offset, column, color, label in (
-            (-width / 2, "single_snapshot_groups", "#9ca3af", "observed in one snapshot only"),
-            (width / 2, "long_lived_groups", "#2a78d6", f"living ≥ {LONG_LIVED_DAYS} days"),
-        ):
-            bars = ax.bar(x + offset, sub[column], width, color=color, label=label)
-            ax.bar_label(bars, fontsize=8, color="#52514e")
-        ax.set_xticks(x)
-        ax.set_xticklabels([f"S={c}\nθ*={t:.2f}" for c, t in zip(sub["snapshot_count"], sub["theta_star"])],
-                           fontsize=8)
-        ax.set_title(f"{approach} ({sub['target_groups'].iloc[0]} groups)", fontsize=11)
-        ax.grid(axis="y", color="#e5e7eb")
-        ax.set_axisbelow(True)
-        ax.legend(fontsize=8)
-    axes[0].set_ylabel("number of dynamic groups")
-    fig.suptitle("Short-lived and long-lived dynamic groups at the Jaccard threshold θ*", fontsize=12)
-    fig.tight_layout()
-    fig.savefig(out, dpi=170)
-    plt.close(fig)
     return table
 
 
@@ -227,7 +193,6 @@ def compare_snapshot_counts(grid: pd.DataFrame, runs: Path, out_dir: Path,
                             groups_line: dict[str, int] | None) -> pd.DataFrame:
     grid = grid[grid["criterion"] == "jaccard"]
     summary, matched = [], []
-    (out_dir / "crosstabs").mkdir(exist_ok=True)
     for approach in APPROACHES:
         value = (groups_line or {}).get(approach, GROUPS_LINE[approach])
         sub = grid[grid["approach"] == approach]
@@ -267,58 +232,10 @@ def compare_snapshot_counts(grid: pd.DataFrame, runs: Path, out_dir: Path,
                                 "matched_pairs": len(values),
                                 "mean_matched_jaccard": round(values.mean(), 3),
                                 "median_matched_jaccard": round(float(np.median(values)), 3)})
-                # Matched pairs first (best first, D_k <-> D'_k), unmatched groups after them.
-                row_order = list(r) + [k for k in range(len(rows)) if k not in set(r)]
-                col_order = list(c) + [l for l in range(len(cols)) if l not in set(c)]
-                # Pairs of groups with Jaccard 0 are left empty.
-                crosstab_frame = pd.DataFrame(
-                    np.where(table > 0, table, np.nan)[np.ix_(row_order, col_order)].round(3),
-                    index=[f"D{n + 1} ({rows[k]})" for n, k in enumerate(row_order)],
-                    columns=[f"D'{n + 1} ({cols[l]})" for n, l in enumerate(col_order)])
-                crosstab_frame.index.name = f"S={s_i} \\ S={s_j}"
-                crosstab_frame.to_csv(out_dir / "crosstabs" / f"{approach}_S{s_i}_vs_S{s_j}.csv")
     pd.DataFrame(matched).to_csv(out_dir / "group_matching_pairs.csv", index=False)
     summary = pd.DataFrame(summary)
     summary.to_csv(out_dir / "group_matching_summary.csv", index=False)
     return summary
-
-
-def plot_crosstab_examples(crosstabs: Path, out: Path, s_i: int, s_j: int) -> None:
-    approaches = [a for a in APPROACHES if (crosstabs / f"{a}_S{s_i}_vs_S{s_j}.csv").exists()]
-    fig, axes = plt.subplots(1, len(approaches), figsize=(5.4 * len(approaches), 3.9), squeeze=False)
-    cmap = plt.get_cmap("Blues")
-    for ax, approach in zip(axes[0], approaches):
-        table = pd.read_csv(crosstabs / f"{approach}_S{s_i}_vs_S{s_j}.csv", index_col=0).fillna(0)
-        matched = min(table.shape)
-        first = max(0, min(matched // 2 - EXAMPLE_ROWS // 2, matched - EXAMPLE_ROWS))
-        rows = list(range(first, first + EXAMPLE_ROWS))
-        others = table.iloc[rows].drop(columns=table.columns[rows]).sum()
-        extra = [table.columns.get_loc(c) for c in others[others > 0].nlargest(EXAMPLE_EXTRA_COLUMNS).index]
-        excerpt = table.iloc[rows, rows + extra].to_numpy()
-        ax.imshow(np.where(excerpt > 0, excerpt, np.nan), cmap=cmap, vmin=0, vmax=1.15)
-        for (k, l), value in np.ndenumerate(excerpt):
-            if value > 0:
-                ax.text(l, k, f"{value:.2f}" if value >= 0.005 else "<0.01", ha="center", va="center", fontsize=9,
-                        fontweight="bold" if k == l else "normal",
-                        color="white" if value > 0.6 else "#1f2937")
-        ax.add_patch(plt.Rectangle((-0.5, -0.5), EXAMPLE_ROWS, EXAMPLE_ROWS, fill=False,
-                                   edgecolor="#52514e", linewidth=1, linestyle="dashed"))
-        ax.set_xticks(range(len(rows) + len(extra)))
-        ax.set_xticklabels([table.columns[c].split(" ")[0] for c in rows + extra], fontsize=8)
-        ax.set_yticks(range(len(rows)))
-        ax.set_yticklabels([table.index[r].split(" ")[0] for r in rows], fontsize=8)
-        ax.set_xticks(np.arange(-0.5, len(rows) + len(extra)), minor=True)
-        ax.set_yticks(np.arange(-0.5, len(rows)), minor=True)
-        ax.grid(which="minor", color="#e5e7eb")
-        ax.tick_params(which="minor", length=0)
-        ax.set_xlabel(f"dynamic groups, S={s_j}")
-        ax.set_ylabel(f"dynamic groups, S={s_i}")
-        ax.set_title(f"{approach}\nmatched ranks {first + 1}–{first + EXAMPLE_ROWS} of {matched}", fontsize=10)
-    fig.suptitle(f"Excerpt of the cross table, S={s_i} vs S={s_j}: mean Jaccard per pair of groups "
-                 "(matched pairs on the diagonal, empty = 0)", fontsize=11)
-    fig.tight_layout()
-    fig.savefig(out, dpi=170)
-    plt.close(fig)
 
 
 def parse_groups_line(values: list[str] | None) -> dict[str, int] | None:
@@ -351,13 +268,11 @@ def main() -> None:
     grid = pd.read_csv(args.grid)
     groups_line = parse_groups_line(args.groups_line)
     plot_groups_vs_jaccard(grid, args.figures / "groups_vs_jaccard_by_snapshots.png", groups_line)
-    table = plot_lifespan_classes(grid, args.runs, args.figures / "lifespan_classes_at_theta_star.png",
-                                  args.figures.parent / "groups_at_theta_star.csv", groups_line)
+    table = groups_at_theta_star_table(grid, args.runs, args.figures.parent / "groups_at_theta_star.csv",
+                                       groups_line)
     print(table.to_string(index=False))
     summary = compare_snapshot_counts(grid, args.runs, args.figures.parent, groups_line)
     print(summary.to_string(index=False))
-    plot_crosstab_examples(args.figures.parent / "crosstabs",
-                           args.figures / "crosstab_example_S20_vs_S39.png", 20, 39)
 
 
 if __name__ == "__main__":

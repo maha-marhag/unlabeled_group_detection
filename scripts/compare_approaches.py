@@ -446,50 +446,6 @@ def summarize_event_associations(associations: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def grouped_plot(summary: pd.DataFrame, specs: list[tuple[str, str]], output: Path) -> None:
-    fig, axes = plt.subplots(1, len(specs), figsize=(5.3 * len(specs), 4.6))
-    axes = np.atleast_1d(axes)
-    labels = [value.title() for value in summary["approach"]]
-    colors = [APPROACH_COLORS[value] for value in summary["approach"]]
-    for ax, (metric, title) in zip(axes, specs):
-        ax.bar(labels, summary[metric], color=colors)
-        ax.set_title(title, fontsize=10); ax.tick_params(axis="x", rotation=25)
-        ax.grid(axis="y", color="#e5e7eb"); ax.set_axisbelow(True)
-    fig.tight_layout(); fig.savefig(output, dpi=200); plt.close(fig)
-
-
-def plot_group_size_and_jaccard(data_by_approach: dict[str, dict], threshold: float, output: Path) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(14, 4.8))
-    jaccard_values = []
-    for approach in APPROACHES:
-        data = data_by_approach[approach]
-        identified = data["identified"].copy()
-        snapshot_days = data["snapshots"][["snapshot_index", "end_day"]].copy()
-        frame = identified.groupby("snapshot_index")["size"].agg(
-            mean="mean", median="median",
-            q25=lambda values: values.quantile(.25),
-            q75=lambda values: values.quantile(.75),
-        ).reset_index().merge(snapshot_days, on="snapshot_index")
-        axes[0].plot(frame["end_day"], frame["mean"], marker="o", markersize=3,
-                     label=f"{approach.title()} mean", color=APPROACH_COLORS[approach])
-        axes[0].fill_between(frame["end_day"], frame["q25"], frame["q75"],
-                             color=APPROACH_COLORS[approach], alpha=.12)
-        jaccard_values.append(accepted_overlaps(data["overlaps"], threshold)["jaccard"].astype(float))
-    axes[0].set_title("Observation-group size over time")
-    axes[0].set_xlabel("Window end day")
-    axes[0].set_ylabel("Members (line=mean, band=IQR)")
-    axes[0].legend(fontsize=8)
-    axes[0].grid(color="#e5e7eb"); axes[0].set_axisbelow(True)
-    axes[1].boxplot(jaccard_values, tick_labels=[value.title() for value in APPROACHES],
-                    patch_artist=True,
-                    boxprops={"facecolor": "#cbd5e1"}, medianprops={"color": "#dc2626"})
-    axes[1].set_title("Accepted-relation Jaccard distributions")
-    axes[1].set_ylabel("Jaccard")
-    axes[1].set_ylim(0, 1)
-    axes[1].grid(axis="y", color="#e5e7eb"); axes[1].set_axisbelow(True)
-    fig.tight_layout(); fig.savefig(output, dpi=200); plt.close(fig)
-
-
 def plot_stage_distribution(distribution: pd.DataFrame, output: Path) -> None:
     fig, axes = plt.subplots(3, 2, figsize=(15, 11), sharey=True)
     for row, approach in enumerate(APPROACHES):
@@ -506,32 +462,6 @@ def plot_stage_distribution(distribution: pd.DataFrame, output: Path) -> None:
             ax.set_ylim(0, .75); ax.grid(axis="y", color="#e5e7eb"); ax.set_axisbelow(True)
     axes[0, 0].legend(fontsize=8); axes[0, 1].legend(fontsize=8)
     fig.supylabel("Share"); fig.tight_layout(); fig.savefig(output, dpi=200); plt.close(fig)
-
-
-def plot_event_stage_likelihoods(summary: pd.DataFrame, output: Path) -> None:
-    row_keys = [(approach, method, event_type) for approach in APPROACHES
-                for method in ["classic", "event_based"] for event_type in ["split", "merge"]]
-    matrix = np.zeros((len(row_keys), len(STAGE_TYPES)))
-    for row_index, key in enumerate(row_keys):
-        approach, method, event_type = key
-        frame = summary.loc[(summary["approach"] == approach)
-                            & (summary["method"] == method)
-                            & (summary["event_type"] == event_type)].set_index("post_stage_type")
-        for col_index, stage_type in enumerate(STAGE_TYPES):
-            if stage_type in frame.index:
-                matrix[row_index, col_index] = frame.loc[stage_type, "post_stage_likelihood"]
-    fig, ax = plt.subplots(figsize=(12, 7.5))
-    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=max(.5, float(matrix.max())))
-    ax.set_xticks(range(len(STAGE_TYPES)), [value.replace("-", "\n") for value in STAGE_TYPES], fontsize=8)
-    ax.set_yticks(range(len(row_keys)),
-                  [f"{a.title()} / {m.replace('_', ' ')} / {e}" for a, m, e in row_keys], fontsize=8)
-    for row in range(matrix.shape[0]):
-        for col in range(matrix.shape[1]):
-            ax.text(col, row, f"{matrix[row, col]:.0%}", ha="center", va="center", fontsize=7,
-                    color="white" if matrix[row, col] > .3 else "#111827")
-    ax.set_title("Stage type following split/merge involvement")
-    fig.colorbar(image, ax=ax, label="Conditional likelihood")
-    fig.tight_layout(); fig.savefig(output, dpi=200); plt.close(fig)
 
 
 def markdown_table(frame: pd.DataFrame, columns: list[str]) -> str:
@@ -562,17 +492,11 @@ Accepted lineage relations satisfy prospective stability >= 0.4 or retrospective
 
 {markdown_table(a, ["approach", "snapshot_count", "observation_group_count", "all_identity_chain_count", "final_group_count", "mean_observation_group_size", "split_event_count", "merge_event_count", "split_events_per_transition", "merge_events_per_transition", "mean_accepted_jaccard", "mean_inherited_jaccard"])}
 
-![Dimension A comparison](dimension_a_comparison.png)
-
-![Group size and Jaccard details](dimension_a_size_jaccard.png)
-
 The full table is `dimension_a_summary.csv`. Final-group event involvement counts can count an event once for each participating final group, matching the earlier project table.
 
 ## Dimension B: complete lineage-network structure
 
 {markdown_table(b, ["approach", "observation_nodes", "accepted_edges", "weakly_connected_components", "split_nodes", "merge_nodes", "start_snapshot_nodes", "end_snapshot_nodes", "max_depth_edges", "mean_component_depth_edges", "max_snapshot_breadth", "mean_observation_size"])}
-
-![Dimension B comparison](dimension_b_comparison.png)
 
 Each approach has a complete PNG/PDF network. Node x is snapshot index and node y is a deterministic component/layer coordinate. Nodes show local internal IDs; terminal nodes append their final label or `dead`. Red edges touch a structural split or merge. Exact coordinates and attributes are in `network_nodes.csv` and `network_edges.csv`.
 
@@ -583,8 +507,6 @@ Each approach has a complete PNG/PDF network. Node x is snapshot index and node 
 {markdown_table(method_comparison, ["approach", "groups_compared", "stage_type_agreement_rate", "classic_internal_boundary_count", "event_internal_boundary_count", "shared_boundary_count", "boundary_jaccard"])}
 
 ![Stage distributions](dimension_c_stage_distribution.png)
-
-![Event-to-stage likelihoods](dimension_c_event_stage_likelihoods.png)
 
 Stage count share and transition-duration share are separate. `count_duration_index` is their equal-weight descriptive average. Duration uses `t_end - t_start`, so shared boundary snapshots are not double-counted.
 
@@ -627,10 +549,8 @@ def run(outputs: Path, output_dir: Path, threshold: float) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     a_rows, b_rows, nodes, edges = [], [], [], []
     stage_rows, distributions, comparisons, associations = [], [], [], []
-    data_by_approach = {}
     for approach in APPROACHES:
         data = load_data(outputs, approach)
-        data_by_approach[approach] = data
         a_rows.append(dimension_a_row(approach, data, threshold))
         graph = build_lineage_graph(data["identified"], data["overlaps"], threshold)
         positions, component_ids = lineage_coordinates(graph)
@@ -659,20 +579,7 @@ def run(outputs: Path, output_dir: Path, threshold: float) -> None:
     }
     for name, frame in outputs_to_write.items():
         frame.to_csv(output_dir / name, index=False)
-    grouped_plot(a, [("all_identity_chain_count", "All identity chains"),
-                     ("split_events_per_transition", "Splits per transition"),
-                     ("mean_accepted_jaccard", "Mean accepted Jaccard")],
-                 output_dir / "dimension_a_comparison.png")
-    plot_group_size_and_jaccard(data_by_approach, threshold,
-                                output_dir / "dimension_a_size_jaccard.png")
-    grouped_plot(b, [("weakly_connected_components", "Weak components"),
-                     ("split_nodes", "Split nodes"), ("merge_nodes", "Merge nodes"),
-                     ("max_depth_edges", "Maximum depth"),
-                     ("max_snapshot_breadth", "Maximum breadth")],
-                 output_dir / "dimension_b_comparison.png")
     plot_stage_distribution(distribution, output_dir / "dimension_c_stage_distribution.png")
-    plot_event_stage_likelihoods(association_summary,
-                                 output_dir / "dimension_c_event_stage_likelihoods.png")
     write_report(output_dir, a, b, stage_summary, method_comparison, association_summary)
 
 

@@ -323,36 +323,6 @@ def final_community_event_rows(
     return rows
 
 
-def major_event_rows(
-    events: list[dict],
-    observation_to_group: dict[str, str],
-) -> list[dict]:
-    """Summarize split and merge involvement by final identity group."""
-    by_group: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for event in events:
-        event_type = event["event_type"]
-        for observation in event_participants(event):
-            group = observation_to_group.get(observation)
-            if group is not None:
-                by_group[group][event_type].append(event["event_id"])
-
-    rows = []
-    for group, grouped_events in sorted(by_group.items()):
-        rows.append(
-            {
-                "identity_group": group,
-                "birth_events": ";".join(grouped_events.get("birth", [])),
-                "continuation_events": ";".join(grouped_events.get("continuation", [])),
-                "split_events": ";".join(grouped_events.get("split", [])),
-                "merge_events": ";".join(grouped_events.get("merge", [])),
-                "death_events": ";".join(grouped_events.get("death", [])),
-                "split_count": len(grouped_events.get("split", [])),
-                "merge_count": len(grouped_events.get("merge", [])),
-            }
-        )
-    return rows
-
-
 def overlap_history_rows(
     snapshots: list[list[CommunityRecord]],
     assigned_ids: dict[tuple[int, int], str],
@@ -472,20 +442,6 @@ def run_approach(
             "observation_ids",
             "observation_count",
             "events",
-        ],
-    )
-    write_csv(
-        output_dir / approach / "major_events_by_community.csv",
-        major_event_rows(events, observation_to_group),
-        [
-            "identity_group",
-            "birth_events",
-            "continuation_events",
-            "split_events",
-            "merge_events",
-            "death_events",
-            "split_count",
-            "merge_count",
         ],
     )
     write_csv(

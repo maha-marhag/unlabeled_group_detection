@@ -14,10 +14,6 @@ Accepted lineage relations satisfy prospective stability >= 0.4 or retrospective
 | interval | 10 | 146 | 46 | 17 | 51.322 | 22 | 20 | 2.444 | 2.222 | 0.430 | 0.554 |
 | overlap | 20 | 286 | 62 | 17 | 52.206 | 40 | 39 | 2.105 | 2.053 | 0.529 | 0.655 |
 
-![Dimension A comparison](dimension_a_comparison.png)
-
-![Group size and Jaccard details](dimension_a_size_jaccard.png)
-
 The full table is `dimension_a_summary.csv`. Final-group event involvement counts can count an event once for each participating final group, matching the earlier project table.
 
 ## Dimension B: complete lineage-network structure
@@ -27,8 +23,6 @@ The full table is `dimension_a_summary.csv`. Final-group event involvement count
 | cumulative | 131 | 124 | 9 | 8 | 8 | 14 | 15 | 9 | 8.000 | 15 | 66.954 |
 | interval | 146 | 151 | 2 | 22 | 20 | 14 | 17 | 9 | 4.500 | 17 | 51.322 |
 | overlap | 286 | 312 | 2 | 40 | 39 | 14 | 17 | 19 | 9.500 | 17 | 52.206 |
-
-![Dimension B comparison](dimension_b_comparison.png)
 
 Each approach has a complete PNG/PDF network. Node x is snapshot index and node y is a deterministic component/layer coordinate. Nodes show local internal IDs; terminal nodes append their final label or `dead`. Red edges touch a structural split or merge. Exact coordinates and attributes are in `network_nodes.csv` and `network_edges.csv`.
 
@@ -50,8 +44,6 @@ Each approach has a complete PNG/PDF network. Node x is snapshot index and node 
 | overlap | 16 | 0.515 | 46 | 28 | 18 | 0.321 |
 
 ![Stage distributions](dimension_c_stage_distribution.png)
-
-![Event-to-stage likelihoods](dimension_c_event_stage_likelihoods.png)
 
 Stage count share and transition-duration share are separate. `count_duration_index` is their equal-weight descriptive average. Duration uses `t_end - t_start`, so shared boundary snapshots are not double-counted.
 

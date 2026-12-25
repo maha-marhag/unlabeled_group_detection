@@ -15,7 +15,6 @@ so an unmatched group counts as 0.
 Outputs (``outputs/sensitivity_analysis/fixed_window``):
 
 - ``threshold_sweep.csv``: one row per approach, pair (k_i, k_j) and theta.
-- ``best_per_pair.csv``: best eligible theta per approach and pair.
 - ``theta_summary.csv``: per approach and theta, the mean over pairs (one theta for all k).
 """
 
@@ -100,7 +99,6 @@ def main() -> None:
     search.to_csv(args.output / "threshold_sweep.csv", index=False)
     eligible = search[(search["compared_i"] >= MIN_COMPARED_GROUPS) & (search["compared_j"] >= MIN_COMPARED_GROUPS)]
     best = eligible.loc[eligible.groupby(["approach", "k_i", "k_j"], sort=False)["score"].idxmax()]
-    best.to_csv(args.output / "best_per_pair.csv", index=False)
     # One theta for all k: only thetas eligible for every pair of the approach.
     pairs_per_approach = search.groupby("approach")[["k_i", "k_j"]].apply(lambda f: len(f.drop_duplicates()))
     by_theta = eligible.groupby(["approach", "theta"]).agg(

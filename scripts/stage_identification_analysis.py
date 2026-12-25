@@ -27,9 +27,8 @@ import re
 import sys
 import tempfile
 import zipfile
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
-from typing import Iterable
 
 os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "idp_matplotlib"))
 
@@ -305,46 +304,6 @@ def event_stage_rows(approach: str, system, final_rows: dict[str, dict]) -> tupl
     return rows, summary
 
 
-def compare_stage_rows(classic: list[dict], event_based: list[dict]) -> list[dict]:
-    classic_by_group = defaultdict(list)
-    event_by_group = defaultdict(list)
-    for row in classic:
-        classic_by_group[row["identity_group"]].append(row)
-    for row in event_based:
-        event_by_group[row["identity_group"]].append(row)
-
-    rows = []
-    for group in sorted(event_by_group):
-        for event_stage in event_by_group[group]:
-            event_start = int(event_stage["t_start"])
-            event_end = int(event_stage["t_end"])
-            for classic_stage in classic_by_group[group]:
-                classic_start = int(classic_stage["t_start"])
-                classic_end = int(classic_stage["t_end"])
-                overlap_start = max(event_start, classic_start)
-                overlap_end = min(event_end, classic_end)
-                if overlap_start > overlap_end:
-                    continue
-                rows.append(
-                    {
-                        "approach": event_stage["approach"],
-                        "identity_group": group,
-                        "event_stage_index": event_stage["stage_index"],
-                        "event_t_start": event_start,
-                        "event_t_end": event_end,
-                        "event_stage_type": event_stage["stage_type"],
-                        "classic_stage_index": classic_stage["stage_index"],
-                        "classic_t_start": classic_start,
-                        "classic_t_end": classic_end,
-                        "classic_stage_type": classic_stage["stage_type"],
-                        "overlap_snapshot_count": overlap_end - overlap_start + 1,
-                        "same_stage_type": event_stage["stage_type"]
-                        == classic_stage["stage_type"],
-                    }
-                )
-    return rows
-
-
 def stage_summary_rows(rows: list[dict]) -> list[dict]:
     counts = Counter(
         (row["approach"], row["method"], row["stage_type"]) for row in rows
@@ -378,7 +337,6 @@ def run_approach(
     group_sizes = group_timestamp_rows(communities)
     classic = classic_stage_rows(approach, system, max_error)
     event_based, event_summary = event_stage_rows(approach, system, final_rows)
-    comparison = compare_stage_rows(classic, event_based)
 
     approach_dir = output_dir / approach
     write_csv(
@@ -447,24 +405,6 @@ def run_approach(
             "event_based_stage_count",
             "point_observation_count",
             "segment_bounds",
-        ],
-    )
-    write_csv(
-        approach_dir / "classic_vs_event_stage_overlap.csv",
-        comparison,
-        [
-            "approach",
-            "identity_group",
-            "event_stage_index",
-            "event_t_start",
-            "event_t_end",
-            "event_stage_type",
-            "classic_stage_index",
-            "classic_t_start",
-            "classic_t_end",
-            "classic_stage_type",
-            "overlap_snapshot_count",
-            "same_stage_type",
         ],
     )
     return classic, event_based

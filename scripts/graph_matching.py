@@ -11,20 +11,11 @@ The pipeline implements the first project phase:
 from __future__ import annotations
 import argparse
 import csv
-import importlib.util
 import json
-import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
-
-LOCAL_DEPS = Path(__file__).resolve().parent / ".python_deps"
-PROJECT_DEPS = Path(__file__).resolve().parent.parent / ".python_deps"
-if importlib.util.find_spec("networkx") is None:
-    for deps_path in (LOCAL_DEPS, PROJECT_DEPS):
-        if deps_path.exists():
-            sys.path.insert(0, str(deps_path))
 
 import networkx as nx
 import pandas as pd
@@ -85,7 +76,7 @@ def load_edges(path: Path, cutoff_days: int) -> pd.DataFrame:
     edges = pd.read_csv(path, sep=r"\s+", names=["src", "dst", "ts"], dtype=int)
     cutoff_ts = cutoff_days * SECONDS_PER_DAY
     edges = edges.loc[(edges["ts"] >= 0) & (edges["ts"] < cutoff_ts)].copy()
-    edges.sort_values("ts", inplace=True, kind="mergesort")
+    edges = edges.sort_values("ts", kind="mergesort")
     return edges
 
 
@@ -112,66 +103,27 @@ def make_windows(
     approach: str,
     cutoff_days: int,
     snapshot_days: int,
-    num_snapshots: int | None,
     overlap_fraction: float,
 ) -> list[SnapshotWindow]:
     """Snapshot windows of one approach.
 
-    Without ``num_snapshots`` (the pipeline default) every window is ``snapshot_days``
-    wide and the window ends are anchored at the cutoff: interval and cumulative
-    windows end every ``snapshot_days`` days, overlap windows every
-    ``snapshot_days * (1 - overlap_fraction)`` days. With 526 days and 50-day windows
-    this gives 10 interval / cumulative snapshots (ends 76, 126, ..., 526) and 20
-    overlap snapshots (ends 51, 76, ..., 526).
-
-    With an explicit ``num_snapshots`` the windows are stretched to cover the whole
-    period, so their width depends on the count (earlier configuration, kept for
-    reference).
+    Every window is ``snapshot_days`` wide and the window ends are anchored at the
+    cutoff: interval and cumulative windows end every ``snapshot_days`` days, overlap
+    windows every ``snapshot_days * (1 - overlap_fraction)`` days. With 526 days and
+    50-day windows this gives 10 interval / cumulative snapshots (ends 76, 126, ...,
+    526) and 20 overlap snapshots (ends 51, 76, ..., 526).
     """
     snapshot_ts = snapshot_days * SECONDS_PER_DAY
     cutoff_ts = cutoff_days * SECONDS_PER_DAY
     if approach not in {"interval", "cumulative", "overlap"}:
         raise ValueError(f"Unknown approach: {approach}")
-    if num_snapshots is None:
-        if approach == "overlap":
-            if not 0 <= overlap_fraction < 1:
-                raise ValueError("overlap_fraction must be in [0, 1).")
-            stride_ts = max(1, int(snapshot_ts * (1 - overlap_fraction)))
-        else:
-            stride_ts = snapshot_ts
-        return anchored_windows(approach, cutoff_ts, snapshot_ts, stride_ts)
-    if num_snapshots < 1:
-        raise ValueError("num_snapshots must be at least 1.")
-
-    if approach in {"interval", "cumulative"}:
-        # An explicitly requested count divides the full period into equal steps.
-        bounds = [round(index * cutoff_ts / num_snapshots) for index in range(num_snapshots)]
-        bounds.append(cutoff_ts)
-        windows = []
-        for index in range(num_snapshots):
-            start_ts = 0 if approach == "cumulative" else bounds[index]
-            end_ts = bounds[index + 1]
-            windows.append(SnapshotWindow(
-                index, f"days_{start_ts / SECONDS_PER_DAY:.2f}_{end_ts / SECONDS_PER_DAY:.2f}", start_ts, end_ts))
-        return windows
-
-    if not 0 <= overlap_fraction < 1:
-        raise ValueError("overlap_fraction must be in [0, 1).")
-    if num_snapshots == 1:
-        return [SnapshotWindow(0, f"days_0_{cutoff_days}", 0, cutoff_ts)]
-
-    # Solve W + (n - 1) * W * (1 - overlap) = cutoff so an explicitly requested
-    # number of overlap windows covers the full period.
-    denominator = 1 + (num_snapshots - 1) * (1 - overlap_fraction)
-    window_width = cutoff_ts / denominator
-    stride = (cutoff_ts - window_width) / (num_snapshots - 1)
-    windows = []
-    for index in range(num_snapshots):
-        start_ts = round(index * stride)
-        end_ts = cutoff_ts if index == num_snapshots - 1 else round(index * stride + window_width)
-        windows.append(SnapshotWindow(
-            index, f"days_{start_ts / SECONDS_PER_DAY:.2f}_{end_ts / SECONDS_PER_DAY:.2f}", start_ts, end_ts))
-    return windows
+    if approach == "overlap":
+        if not 0 <= overlap_fraction < 1:
+            raise ValueError("overlap_fraction must be in [0, 1).")
+        stride_ts = max(1, int(snapshot_ts * (1 - overlap_fraction)))
+    else:
+        stride_ts = snapshot_ts
+    return anchored_windows(approach, cutoff_ts, snapshot_ts, stride_ts)
 
 
 def make_fixed_windows(
@@ -305,7 +257,6 @@ def run_approach(
     output_dir: Path,
     cutoff_days: int,
     snapshot_days: int,
-    num_snapshots: int,
     overlap_fraction: float,
     seed: int,
     resolution: float,
@@ -314,7 +265,7 @@ def run_approach(
     windows: list[SnapshotWindow] | None = None,
 ) -> None:
     if windows is None:
-        windows = make_windows(approach, cutoff_days, snapshot_days, num_snapshots, overlap_fraction)
+        windows = make_windows(approach, cutoff_days, snapshot_days, overlap_fraction)
     snapshots: list[list[CommunityRecord]] = []
     stats_rows = []
 
@@ -404,7 +355,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--approach", choices=["interval", "cumulative", "overlap", "all"], default="all")
     parser.add_argument("--cutoff-days", type=int, default=526)
     parser.add_argument("--snapshot-days", type=int, default=50)
-    parser.add_argument("--num-snapshots", type=int, default=None)
     parser.add_argument("--overlap-fraction", type=float, default=0.5)
     parser.add_argument("--match-threshold", type=float, default=0.5)
     parser.add_argument("--min-community-size", type=int, default=3)
@@ -426,7 +376,6 @@ def main() -> None:
             output_dir=args.output,
             cutoff_days=args.cutoff_days,
             snapshot_days=args.snapshot_days,
-            num_snapshots=args.num_snapshots,
             overlap_fraction=args.overlap_fraction,
             seed=args.seed,
             resolution=args.resolution,
